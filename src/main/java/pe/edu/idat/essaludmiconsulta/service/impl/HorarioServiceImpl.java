@@ -64,10 +64,6 @@ public class HorarioServiceImpl implements HorarioService {
             throw new IllegalArgumentException("El médico indicado no está activo.");
         }
 
-        if (!request.horaFin().isAfter(request.horaInicio())) {
-            throw new IllegalArgumentException("La hora de fin debe ser posterior a la hora de inicio.");
-        }
-
         if (request.fecha().isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("No se puede crear un horario en una fecha pasada.");
         }
@@ -82,7 +78,6 @@ public class HorarioServiceImpl implements HorarioService {
                 .medico(medico)
                 .fecha(request.fecha())
                 .horaInicio(request.horaInicio())
-                .horaFin(request.horaFin())
                 .estado(EstadoHorario.DISPONIBLE)
                 .liberadoPorCancelacion(false)
                 .version(0)
@@ -122,7 +117,6 @@ public class HorarioServiceImpl implements HorarioService {
                 h.getFecha(),
                 h.getFecha().getDayOfWeek(),
                 h.getHoraInicio(),
-                h.getHoraFin(),
                 h.getEstado() == EstadoHorario.DISPONIBLE);
     }
 
@@ -139,7 +133,6 @@ public class HorarioServiceImpl implements HorarioService {
                 h.getMedico().getCentroAsistencial(),
                 h.getFecha(),
                 h.getHoraInicio(),
-                h.getHoraFin(),
                 h.getFechaActualizacion(),
                 h.getLiberadoPorCancelacion());
     }

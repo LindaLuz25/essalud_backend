@@ -5,7 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
-import pe.edu.idat.essaludmiconsulta.model.enums.TipoSeguro;
+import pe.edu.idat.essaludmiconsulta.model.enums.TipoDocumento;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -18,9 +18,20 @@ import java.time.LocalDateTime;
 @Builder
 public class Paciente {
 
+    // Número de documento (DNI de 8 dígitos o C.E. de 9 a 12). La columna
+    // conserva el nombre "dni" para no romper las FK existentes.
     @Id
-    @Column(name = "dni", length = 8, nullable = false, updatable = false)
+    @Column(name = "dni", length = 12, nullable = false, updatable = false)
     private String dni;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_documento", nullable = false)
+    @Builder.Default
+    private TipoDocumento tipoDocumento = TipoDocumento.DNI;
+
+    // Carácter verificador del DNI (no aplica a C.E.).
+    @Column(name = "digito_verificador", length = 1)
+    private String digitoVerificador;
 
     @Column(name = "nombres", nullable = false, length = 100)
     private String nombres;
@@ -33,10 +44,6 @@ public class Paciente {
 
     @Column(name = "fecha_nacimiento", nullable = false)
     private LocalDate fechaNacimiento;
-
-    @Enumerated(EnumType.STRING)
-    @Column(name = "tipo_seguro", nullable = false)
-    private TipoSeguro tipoSeguro;
 
     @Column(name = "correo", length = 150)
     private String correo;

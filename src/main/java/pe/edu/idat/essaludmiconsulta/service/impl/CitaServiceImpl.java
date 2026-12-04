@@ -1,13 +1,11 @@
 package pe.edu.idat.essaludmiconsulta.service.impl;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.idat.essaludmiconsulta.dto.CitaResponse;
 import pe.edu.idat.essaludmiconsulta.dto.HorarioResponse;
 import pe.edu.idat.essaludmiconsulta.exception.AfiliacionInactivaException;
-import pe.edu.idat.essaludmiconsulta.exception.ConfirmacionFueraDePlazoException;
 import pe.edu.idat.essaludmiconsulta.exception.CupoNoDisponibleException;
 import pe.edu.idat.essaludmiconsulta.exception.PoliticaCancelacionException;
 import pe.edu.idat.essaludmiconsulta.model.Cita;
@@ -40,19 +38,6 @@ public class CitaServiceImpl implements CitaService {
     private final PacienteRepository pacienteRepository;
     private final ListaEsperaService listaEsperaService;
     private final NotificacionService notificacionService;
-
-    // RN-04: plazo mínimo de anticipación para cancelar o reprogramar una
-    // cita, configurable por institución (application.properties).
-    @Value("${citas.plazo-cancelacion-horas:24}")
-    private long plazoCancelacionHoras;
-
-    // RN nueva (extensión RF-05/HU-05, pendiente de sustentar en el
-    // documento): según el diagnóstico, las citas se agendan con 2-4
-    // meses de anticipación, así que confirmar el mismo día en que se
-    // agenda no tiene sentido operativo. La confirmación solo se habilita
-    // dentro de los N días previos a la fecha de atención.
-    @Value("${citas.dias-anticipacion-confirmacion:7}")
-    private long diasAnticipacionConfirmacion;
 
     // -----------------------------------------------------------------
     // AGENDAMIENTO
@@ -106,25 +91,6 @@ public class CitaServiceImpl implements CitaService {
         return toResponse(guardada);
     }
 
-    // El área administrativa (EFI) confirma la cita luego de llamar por
-    // teléfono al asegurado. Ya no hay validarTitularidad: quien ejecuta
-    // esta acción es el administrativo autenticado con rol ADMIN, no el
-    // paciente dueño de la cita (eso se valida en @PreAuthorize del
-    // controller). Se mantiene la ventana de confirmación (RN nueva) como
-    // resguardo para no confirmar citas todavía muy lejanas en el tiempo.
-    @Override
-    @Transactional
-    public CitaResponse confirmarCita(Long idCita) {
-        Cita cita = obtenerCitaOLanzar(idCita);
-        validarVentanaConfirmacion(cita.getHorario());
-
-        cita.setEstado(EstadoCita.CONFIRMADA);
-        cita.setFechaConfirmacion(LocalDateTime.now());
-        Cita guardada = citaRepository.save(cita);
-        notificacionService.notificarCitaConfirmadaPorAdmin(guardada);
-        return toResponse(guardada);
-    }
-
     // -----------------------------------------------------------------
     // CANCELACIÓN -> DISPARA EL AVISO DE DISPONIBILIDAD
     // -----------------------------------------------------------------
@@ -132,22 +98,18 @@ public class CitaServiceImpl implements CitaService {
     @Transactional
     public CitaResponse cancelarCita(Long idCita, String motivo, String dniSolicitante) {
         Cita cita = obtenerCitaOLanzar(idCita);
+        validarTitularidad(cita, dniSolicitante);
 
-        // dniSolicitante == null significa que la cancelación viene del
-        // propio sistema (job de no-confirmación 24h), no de un paciente
-        // vía HTTP, así que no aplica la validación de titularidad NI la
-        // de plazo mínimo (RN-04 protege al paciente de sí mismo, no
-        // aplica cuando el propio sistema decide cancelar).
-        if (dniSolicitante != null) {
-            validarTitularidad(cita, dniSolicitante);
-            validarPlazoMinimo(cita.getHorario());
+        if (cita.getEstado() != EstadoCita.PENDIENTE) {
+            throw new CupoNoDisponibleException("Solo se pueden cancelar citas por atender.");
         }
+        validarQueNoHaOcurrido(cita.getHorario());
 
         cita.setEstado(EstadoCita.CANCELADA);
         cita.setMotivoCancelacion(motivo);
         Cita guardada = citaRepository.save(cita);
 
-        notificacionService.notificarCitaConfirmadaOCancelada(guardada);
+        notificacionService.notificarCambioDeCita(guardada);
 
         // El horario queda libre en la misma transacción (milisegundos),
         // no en un batch nocturno.
@@ -166,14 +128,10 @@ public class CitaServiceImpl implements CitaService {
         Cita cita = obtenerCitaOLanzar(idCita);
         validarTitularidad(cita, dniSolicitante);
 
-        if (cita.getEstado() != EstadoCita.PENDIENTE && cita.getEstado() != EstadoCita.CONFIRMADA) {
-            throw new CupoNoDisponibleException(
-                    "Solo se pueden reprogramar citas PENDIENTES o CONFIRMADAS.");
+        if (cita.getEstado() != EstadoCita.PENDIENTE) {
+            throw new CupoNoDisponibleException("Solo se pueden reprogramar citas por atender.");
         }
-
-        // RN-04: el plazo mínimo se valida contra la cita ORIGINAL, ya que
-        // reprogramar implica abandonarla igual que una cancelación.
-        validarPlazoMinimo(cita.getHorario());
+        validarQueNoHaOcurrido(cita.getHorario());
 
         Long idHorarioAnterior = cita.getHorario().getIdHorario();
         if (idHorarioAnterior.equals(idNuevoHorario)) {
@@ -195,10 +153,9 @@ public class CitaServiceImpl implements CitaService {
 
         cita.setHorario(nuevoHorario);
         cita.setEstado(EstadoCita.PENDIENTE);
-        cita.setFechaConfirmacion(null);
         Cita guardada = citaRepository.save(cita);
 
-        notificacionService.notificarCitaConfirmadaOCancelada(guardada);
+        notificacionService.notificarCambioDeCita(guardada);
 
         // El horario anterior se libera y avisa a la lista de espera,
         // igual que una cancelación normal (RN-07/RN-08).
@@ -216,9 +173,9 @@ public class CitaServiceImpl implements CitaService {
     public CitaResponse proponerReprogramacion(Long idCita, List<Long> idsHorarios, String motivo) {
         Cita cita = obtenerCitaOLanzar(idCita);
 
-        if (cita.getEstado() != EstadoCita.PENDIENTE && cita.getEstado() != EstadoCita.CONFIRMADA) {
+        if (cita.getEstado() != EstadoCita.PENDIENTE) {
             throw new CupoNoDisponibleException(
-                    "Solo se puede proponer reprogramación para citas PENDIENTES o CONFIRMADAS.");
+                    "Solo se puede proponer reprogramación para citas por atender.");
         }
 
         if (idsHorarios == null || idsHorarios.isEmpty()) {
@@ -268,8 +225,8 @@ public class CitaServiceImpl implements CitaService {
 
     // -----------------------------------------------------------------
     // HU-11: EL PACIENTE ELIGE UNA OPCIÓN -> LIBERA EL HORARIO VIEJO Y
-    // LAS OPCIONES NO ELEGIDAS, SE QUEDA CON LA ELEGIDA Y QUEDA
-    // CONFIRMADA (aceptar ya es la confirmación).
+    // LAS OPCIONES NO ELEGIDAS, SE QUEDA CON LA ELEGIDA Y VUELVE A
+    // QUEDAR PENDIENTE (Cita por Atender).
     // -----------------------------------------------------------------
     @Override
     @Transactional
@@ -299,11 +256,10 @@ public class CitaServiceImpl implements CitaService {
 
         cita.setHorario(horarioNuevo);
         cita.getOpcionesReprogramacion().clear();
-        cita.setEstado(EstadoCita.CONFIRMADA);
-        cita.setFechaConfirmacion(LocalDateTime.now());
+        cita.setEstado(EstadoCita.PENDIENTE);
         Cita guardada = citaRepository.save(cita);
 
-        notificacionService.notificarCitaConfirmadaOCancelada(guardada);
+        notificacionService.notificarCambioDeCita(guardada);
 
         // El horario original (el que ya no aplica) y las opciones que el
         // paciente no eligió siguen el mismo algoritmo FIFO de aviso a
@@ -341,7 +297,7 @@ public class CitaServiceImpl implements CitaService {
                 + (motivoPropuesta != null && !motivoPropuesta.isBlank() ? " (motivo original: " + motivoPropuesta + ")" : ""));
         Cita guardada = citaRepository.save(cita);
 
-        notificacionService.notificarCitaConfirmadaOCancelada(guardada);
+        notificacionService.notificarCambioDeCita(guardada);
 
         // Todas las opciones propuestas (nadie las usó) y el horario
         // original (ya no es viable) quedan libres y disparan el aviso
@@ -363,29 +319,13 @@ public class CitaServiceImpl implements CitaService {
                 .toList();
     }
 
-    // RN-04: valida que falte al menos "plazoCancelacionHoras" para la
-    // fecha/hora del horario, comparado contra el momento actual.
-    private void validarPlazoMinimo(HorarioMedico horario) {
+    // Una cita que ya ocurrió (fecha y hora de inicio pasadas) no se puede
+    // cancelar ni reprogramar: pasa al historial.
+    private void validarQueNoHaOcurrido(HorarioMedico horario) {
         LocalDateTime inicioCita = LocalDateTime.of(horario.getFecha(), horario.getHoraInicio());
-        LocalDateTime limite = LocalDateTime.now().plusHours(plazoCancelacionHoras);
-        if (inicioCita.isBefore(limite)) {
+        if (!inicioCita.isAfter(LocalDateTime.now())) {
             throw new PoliticaCancelacionException(
-                    "No se puede cancelar ni reprogramar la cita: falta menos de "
-                            + plazoCancelacionHoras + " horas para la atención.");
-        }
-    }
-
-    // RN nueva: la confirmación solo se habilita dentro de los N días
-    // previos a la atención (no tiene sentido pedir "confirmar" el mismo
-    // día que se agenda una cita que es recién dentro de 2-4 meses).
-    private void validarVentanaConfirmacion(HorarioMedico horario) {
-        LocalDateTime inicioCita = LocalDateTime.of(horario.getFecha(), horario.getHoraInicio());
-        LocalDateTime habilitacion = inicioCita.minusDays(diasAnticipacionConfirmacion);
-        if (LocalDateTime.now().isBefore(habilitacion)) {
-            throw new ConfirmacionFueraDePlazoException(
-                    "Todavía no puedes confirmar esta cita: la confirmación se habilita "
-                            + diasAnticipacionConfirmacion + " días antes de la fecha de atención ("
-                            + habilitacion.toLocalDate() + ").");
+                    "Esta cita ya pasó, por eso no se puede cancelar ni reprogramar.");
         }
     }
 
@@ -417,28 +357,6 @@ public class CitaServiceImpl implements CitaService {
         List<ListaEspera> enEspera = listaEsperaService.listarActivosPorEspecialidad(idEspecialidad);
         for (ListaEspera registro : enEspera) {
             notificacionService.notificarCupoLiberado(registro, horario);
-        }
-    }
-
-    // -----------------------------------------------------------------
-    // JOB PROGRAMADO: NO-CONFIRMACIÓN 24H ANTES
-    // -----------------------------------------------------------------
-    @Override
-    @Transactional
-    public void procesarCitasNoConfirmadas() {
-        LocalDateTime limite = LocalDateTime.now().plusHours(24);
-
-        List<Cita> pendientesPorVencer = citaRepository.buscarPendientesPorVencerAntesDe(limite);
-
-        for (Cita cita : pendientesPorVencer) {
-            cita.setEstado(EstadoCita.CANCELADA);
-            cita.setMotivoCancelacion("Cancelación automática: sin confirmación 24h antes.");
-            citaRepository.save(cita);
-
-            notificacionService.notificarCitaConfirmadaOCancelada(cita);
-
-            // Reutiliza el mismo aviso de disponibilidad (RN-08).
-            liberarYAvisarDisponibilidad(cita.getHorario().getIdHorario());
         }
     }
 
@@ -476,7 +394,6 @@ public class CitaServiceImpl implements CitaService {
                         + cita.getPaciente().getApellidoMaterno(),
                 cita.getEstado(),
                 cita.getFechaRegistro(),
-                cita.getFechaConfirmacion(),
                 cita.getMotivoCancelacion(),
                 toHorarioResponse(cita.getHorario()),
                 cita.getOpcionesReprogramacion().stream()
@@ -496,7 +413,6 @@ public class CitaServiceImpl implements CitaService {
                 h.getMedico().getCentroAsistencial(),
                 h.getFecha(),
                 h.getHoraInicio(),
-                h.getHoraFin(),
                 h.getFechaActualizacion(),
                 h.getLiberadoPorCancelacion());
     }

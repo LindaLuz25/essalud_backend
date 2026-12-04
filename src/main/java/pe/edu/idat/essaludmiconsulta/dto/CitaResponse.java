@@ -18,7 +18,6 @@ public record CitaResponse(
         String nombrePaciente,
         EstadoCita estado,
         LocalDateTime fechaRegistro,
-        LocalDateTime fechaConfirmacion,
         String motivoCancelacion,
         HorarioResponse horario,
         // HU-11: solo no-vacía cuando estado == PENDIENTE_REPROGRAMACION.

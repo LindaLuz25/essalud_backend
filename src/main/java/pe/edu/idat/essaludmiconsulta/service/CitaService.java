@@ -15,17 +15,8 @@ public interface CitaService {
     CitaResponse agendarCita(String dniPaciente, Long idHorario);
 
     /**
-     * Confirma la cita. Acción del área administrativa (EFI) después de
-     * llamar telefónicamente al asegurado — el paciente ya NO confirma
-     * por su cuenta desde la web, solo puede cancelar. No valida
-     * titularidad (quien llama es el administrativo, no el paciente),
-     * pero sigue respetando la ventana de confirmación (RN nueva:
-     * citas.dias-anticipacion-confirmacion).
-     */
-    CitaResponse confirmarCita(Long idCita);
-
-    /**
-     * Cancelación explícita por parte del paciente o del sistema.
+     * Cancelación por parte del paciente. Solo se permite mientras la
+     * cita todavía no ha ocurrido.
      * Dispara el algoritmo de liberación inmediata del cupo.
      * @param dniSolicitante DNI del paciente autenticado (del token JWT);
      *                       se valida que sea el dueño de la cita.
@@ -33,17 +24,15 @@ public interface CitaService {
     CitaResponse cancelarCita(Long idCita, String motivo, String dniSolicitante);
 
     /**
-     * RN-04/RN-07/HU-10: mueve una cita PENDIENTE o CONFIRMADA a un nuevo
-     * horario DISPONIBLE, respetando el plazo mínimo de anticipación sobre
-     * la cita ORIGINAL. El horario anterior se libera y pasa por el mismo
-     * algoritmo de reasignación (FIFO) que una cancelación. La cita queda
-     * en estado PENDIENTE sobre el nuevo horario (requiere reconfirmación).
+     * RN-07/HU-10: mueve una cita PENDIENTE a un nuevo horario DISPONIBLE.
+     * El horario anterior se libera igual que en una cancelación. La cita
+     * sigue PENDIENTE (Cita por Atender) sobre el nuevo horario.
      */
     CitaResponse reprogramarCita(Long idCita, Long idNuevoHorario, String dniSolicitante);
 
     /**
      * HU-11: el área administrativa (EFI) propone una o varias opciones de
-     * horario para una cita PENDIENTE o CONFIRMADA (ej. el médico no
+     * horario para una cita PENDIENTE (ej. el médico no
      * atenderá ese día) e indica el motivo. La cita pasa a
      * PENDIENTE_REPROGRAMACION y TODOS los horarios propuestos quedan
      * RESERVADO (nadie más puede tomarlos) mientras el paciente decide
@@ -56,8 +45,8 @@ public interface CitaService {
      * HU-11: el paciente acepta UNA de las opciones propuestas. El horario
      * original se libera (mismo algoritmo FIFO de lista de espera que una
      * cancelación), las demás opciones no elegidas también se liberan, y
-     * la cita pasa a tener el horario elegido y queda CONFIRMADA (aceptar
-     * ya es, en sí, la confirmación).
+     * la cita pasa a tener el horario elegido y vuelve a quedar PENDIENTE
+     * (Cita por Atender).
      * @param idHorarioElegido horario elegido por el paciente; debe ser una
      *                         de las opciones propuestas para esta cita.
      * @param dniSolicitante DNI del paciente autenticado; se valida titularidad.
@@ -75,10 +64,9 @@ public interface CitaService {
     CitaResponse rechazarReprogramacion(Long idCita, String dniSolicitante);
 
     /**
-     * HU-11 / EFI: citas activas (PENDIENTE o CONFIRMADA) en un rango de
-     * fechas, para que el administrativo decida cuáles reprogramar (ej.
-     * el médico avisó que no atenderá esos días) o confirmar
-     * telefónicamente. Si cmpMedico es null o vacío, trae las de TODOS
+     * HU-11 / EFI: citas por atender en un rango de fechas,
+     * para que el administrativo decida cuáles reprogramar (ej. el médico
+     * avisó que no atenderá esos días). Si cmpMedico es null o vacío, trae las de TODOS
      * los médicos en ese rango (vista por defecto de EFI, ej. "citas del
      * mes"); si viene informado, acota a ese médico.
      */
@@ -86,7 +74,7 @@ public interface CitaService {
 
     /**
      * RN-07 / RN-08: libera en milisegundos el horario asociado a una cita
-     * cancelada (o no confirmada) y, de forma atómica:
+     * cancelada y, de forma atómica:
      *   1. Marca el horario como DISPONIBLE nuevamente (visible para
      *      cualquier asegurado en la búsqueda de horarios).
      *   2. Notifica por correo a TODOS los asegurados en espera activa de
@@ -95,13 +83,6 @@ public interface CitaService {
      *      primero (protegido por el bloqueo pesimista de agendarCita).
      */
     void liberarYReasignarCupo(Long idHorario);
-
-    /**
-     * Job programado (@Scheduled) que recorre las citas PENDIENTES cuyo
-     * horario ocurre en menos de 24 horas y no han sido confirmadas por
-     * el paciente, cancelándolas automáticamente y liberando el cupo.
-     */
-    void procesarCitasNoConfirmadas();
 
     List<CitaResponse> listarCitasPorPaciente(String dni);
 }

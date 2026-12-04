@@ -32,7 +32,7 @@ public class MedicoServiceImpl implements MedicoService {
     }
 
     private MedicoResponse toResponse(Medico medico, LocalDate desde) {
-        // Deriva los bloques recurrentes (día de la semana + rango horario)
+        // Deriva los bloques recurrentes (día de la semana + hora de inicio)
         // a partir de los cupos ya registrados para ese médico, sin importar
         // su estado (disponible/reservado): esto es solo para mostrar el
         // patrón de atención, no la disponibilidad puntual (eso es HU-03).
@@ -40,7 +40,7 @@ public class MedicoServiceImpl implements MedicoService {
                 .buscarDesdeFechaPorMedico(medico.getCmp(), desde).stream()
                 .filter(h -> h.getEstado() != EstadoHorario.CANCELADO && h.getEstado() != EstadoHorario.BLOQUEADO)
                 .map(h -> new BloqueAtencionResponse(
-                        h.getFecha().getDayOfWeek(), h.getHoraInicio(), h.getHoraFin()))
+                        h.getFecha().getDayOfWeek(), h.getHoraInicio()))
                 .distinct()
                 .sorted(Comparator.comparing(BloqueAtencionResponse::dia)
                         .thenComparing(BloqueAtencionResponse::horaInicio))

@@ -37,9 +37,6 @@ public class Cita {
     @Column(name = "fecha_registro", nullable = false, updatable = false)
     private LocalDateTime fechaRegistro;
 
-    @Column(name = "fecha_confirmacion")
-    private LocalDateTime fechaConfirmacion;
-
     @Enumerated(EnumType.STRING)
     @Column(name = "estado", nullable = false)
     private EstadoCita estado;

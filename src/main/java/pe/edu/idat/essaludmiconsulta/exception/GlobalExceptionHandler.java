@@ -30,11 +30,6 @@ public class GlobalExceptionHandler {
         return construirRespuesta(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler(ConfirmacionFueraDePlazoException.class)
-    public ResponseEntity<Map<String, Object>> manejarConfirmacionFueraDePlazo(ConfirmacionFueraDePlazoException ex) {
-        return construirRespuesta(HttpStatus.CONFLICT, ex.getMessage());
-    }
-
     @ExceptionHandler(AfiliacionInactivaException.class)
     public ResponseEntity<Map<String, Object>> manejarAfiliacionInactiva(AfiliacionInactivaException ex) {
         return construirRespuesta(HttpStatus.FORBIDDEN, ex.getMessage());
@@ -53,7 +48,10 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> manejarValidacion(MethodArgumentNotValidException ex) {
         String detalle = ex.getBindingResult().getFieldErrors().stream()
-                .map(e -> e.getField() + ": " + e.getDefaultMessage())
+                // Solo el mensaje: el nombre técnico del campo no le dice
+                // nada al asegurado que ve el error en pantalla.
+                .map(e -> e.getDefaultMessage())
+                .distinct()
                 .collect(Collectors.joining(" | "));
         return construirRespuesta(HttpStatus.BAD_REQUEST, detalle);
     }

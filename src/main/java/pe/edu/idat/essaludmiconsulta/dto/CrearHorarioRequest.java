@@ -16,10 +16,9 @@ public record CrearHorarioRequest(
         @NotNull
         LocalDate fecha,
 
+        // Solo hora de inicio: no se registra hora de fin porque la
+        // duración de la atención no se conoce de antemano.
         @NotNull
-        LocalTime horaInicio,
-
-        @NotNull
-        LocalTime horaFin
+        LocalTime horaInicio
 ) {
 }

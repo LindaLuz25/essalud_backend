@@ -8,7 +8,6 @@ import pe.edu.idat.essaludmiconsulta.model.Cita;
 import pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,26 +18,16 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
 
     Optional<Cita> findByHorario_IdHorarioAndEstadoIn(Long idHorario, List<EstadoCita> estados);
 
-
-    @Query("""
-       SELECT c FROM Cita c
-       JOIN c.horario h
-       WHERE c.estado = pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.PENDIENTE
-         AND FUNCTION('TIMESTAMP', h.fecha, h.horaInicio) <= :limite
-       """)
-    List<Cita> buscarPendientesPorVencerAntesDe(@Param("limite") LocalDateTime limite);
-
     // HU-11: base para la pantalla de EFI — el administrativo busca las
-    // citas activas (PENDIENTE o CONFIRMADA) de un médico en un rango de
-    // fechas, para decidir cuáles hay que reprogramar (ej. el médico
-    // avisó que no atenderá esos días) o confirmar telefónicamente.
+    // citas por atender de un médico en un rango de fechas,
+    // para decidir cuáles hay que reprogramar (ej. el médico avisó que no
+    // atenderá esos días).
     @Query("""
        SELECT c FROM Cita c
        JOIN c.horario h
        WHERE h.medico.cmp = :cmpMedico
          AND h.fecha BETWEEN :desde AND :hasta
-         AND c.estado IN (pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.PENDIENTE,
-                           pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.CONFIRMADA)
+         AND c.estado = pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.PENDIENTE
        ORDER BY h.fecha ASC, h.horaInicio ASC
        """)
     List<Cita> buscarActivasPorMedicoYRango(@Param("cmpMedico") String cmpMedico,
@@ -54,8 +43,7 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
        SELECT c FROM Cita c
        JOIN c.horario h
        WHERE h.fecha BETWEEN :desde AND :hasta
-         AND c.estado IN (pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.PENDIENTE,
-                           pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.CONFIRMADA)
+         AND c.estado = pe.edu.idat.essaludmiconsulta.model.enums.EstadoCita.PENDIENTE
        ORDER BY h.fecha ASC, h.horaInicio ASC
        """)
     List<Cita> buscarActivasPorRango(@Param("desde") LocalDate desde,

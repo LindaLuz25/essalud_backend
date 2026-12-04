@@ -32,16 +32,6 @@ public class CitaController {
                 .body(citaService.agendarCita(principal.getDniPaciente(), idHorario));
     }
 
-    // El paciente ya NO confirma su propia cita: en la práctica, el área
-    // administrativa llama por teléfono al asegurado y confirma desde EFI
-    // una vez que le contestó. Por eso este endpoint es ADMIN-only y no
-    // recibe el DNI del paciente (no aplica validación de titularidad).
-    @PatchMapping("/{idCita}/confirmar")
-    @PreAuthorize("hasRole('ADMIN')")
-    public ResponseEntity<CitaResponse> confirmar(@PathVariable Long idCita) {
-        return ResponseEntity.ok(citaService.confirmarCita(idCita));
-    }
-
     @PatchMapping("/{idCita}/cancelar")
     @PreAuthorize("hasRole('PACIENTE')")
     public ResponseEntity<CitaResponse> cancelar(@AuthenticationPrincipal UserPrincipal principal,
@@ -50,9 +40,8 @@ public class CitaController {
         return ResponseEntity.ok(citaService.cancelarCita(idCita, motivo, principal.getDniPaciente()));
     }
 
-    // HU-10 / RN-04 / RN-07: reprograma la cita a un nuevo horario
-    // disponible, respetando el plazo mínimo de anticipación sobre la
-    // cita original y liberando/reasignando el cupo anterior.
+    // HU-10 / RN-07: reprograma la cita a un nuevo horario disponible,
+    // liberando el cupo anterior.
     @PatchMapping("/{idCita}/reprogramar")
     @PreAuthorize("hasRole('PACIENTE')")
     public ResponseEntity<CitaResponse> reprogramar(@AuthenticationPrincipal UserPrincipal principal,
@@ -78,7 +67,7 @@ public class CitaController {
 
     // HU-11 / EFI: el administrativo busca las citas activas en un rango
     // de fechas, para decidir cuáles reprogramar (ej. el médico avisó que
-    // no atenderá esos días) o confirmar telefónicamente. cmpMedico es
+    // no atenderá esos días). cmpMedico es
     // opcional: sin él, trae las de TODOS los médicos en ese rango (vista
     // por defecto "citas del mes" de EFI); con él, acota a ese médico.
     @GetMapping("/admin/buscar")

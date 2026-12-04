@@ -16,7 +16,6 @@ public record HorarioResponse(
         String centroAsistencial,
         LocalDate fecha,
         LocalTime horaInicio,
-        LocalTime horaFin,
         // RF-11: para que el frontend pueda mostrar "actualizado hace X".
         LocalDateTime fechaActualizacion,
         // HU-12: true si el cupo volvió a estar disponible por una

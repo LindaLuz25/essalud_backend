@@ -18,8 +18,9 @@ import java.time.LocalTime;
 public record AgendaMedicoResponse(
         LocalDate fecha,
         DayOfWeek diaSemana,
+        // Solo hora de inicio: la duración real de una atención no se conoce
+        // de antemano, por eso el sistema ya no maneja hora de fin.
         LocalTime horaInicio,
-        LocalTime horaFin,
         // true si ese bloque todavía tiene cupo libre (EstadoHorario.DISPONIBLE);
         // false si ya está reservado. Solo para que el asegurado planifique
         // cuándo intentar agendar, no habilita ninguna acción de reserva.

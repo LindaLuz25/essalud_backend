@@ -14,6 +14,7 @@ import pe.edu.idat.essaludmiconsulta.exception.CupoNoDisponibleException;
 import pe.edu.idat.essaludmiconsulta.model.Paciente;
 import pe.edu.idat.essaludmiconsulta.model.Usuario;
 import pe.edu.idat.essaludmiconsulta.model.enums.RolUsuario;
+import pe.edu.idat.essaludmiconsulta.model.enums.TipoDocumento;
 import pe.edu.idat.essaludmiconsulta.repository.PacienteRepository;
 import pe.edu.idat.essaludmiconsulta.repository.UsuarioRepository;
 import pe.edu.idat.essaludmiconsulta.security.JwtService;
@@ -50,27 +51,32 @@ public class AuthServiceImpl implements AuthService {
     @Transactional
     public LoginResponse registrarPaciente(RegistroPacienteRequest request) {
 
-        if (pacienteRepository.existsById(request.dni())) {
-            throw new CupoNoDisponibleException("Ya existe un paciente registrado con ese DNI.");
+        String numeroDocumento = request.numeroDocumento().trim();
+
+        if (pacienteRepository.existsById(numeroDocumento)) {
+            throw new CupoNoDisponibleException("Ya existe un paciente registrado con ese número de documento.");
         }
-        if (usuarioRepository.existsByUsername(request.dni())) {
-            throw new CupoNoDisponibleException("Ya existe un usuario con ese DNI.");
+        if (usuarioRepository.existsByUsername(numeroDocumento)) {
+            throw new CupoNoDisponibleException("Ya existe un usuario con ese número de documento.");
         }
 
+        boolean esDni = request.tipoDocumento() == TipoDocumento.DNI;
+
         Paciente paciente = Paciente.builder()
-                .dni(request.dni())
+                .dni(numeroDocumento)
+                .tipoDocumento(request.tipoDocumento())
+                .digitoVerificador(esDni ? request.digitoVerificador().trim().toUpperCase() : null)
                 .nombres(request.nombres())
                 .apellidoPaterno(request.apellidoPaterno())
                 .apellidoMaterno(request.apellidoMaterno())
                 .fechaNacimiento(request.fechaNacimiento())
-                .tipoSeguro(request.tipoSeguro())
                 .correo(request.correo())
                 .telefono(request.telefono())
                 .build();
         pacienteRepository.save(paciente);
 
         Usuario usuario = Usuario.builder()
-                .username(request.dni()) // login = DNI
+                .username(numeroDocumento) // login = número de documento
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .rol(RolUsuario.PACIENTE)
                 .paciente(paciente)

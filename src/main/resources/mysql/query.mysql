@@ -21,21 +21,24 @@ CREATE TABLE especialidad (
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
--- Tabla: paciente  (identificador natural: DNI)
+-- Tabla: paciente  (identificador natural: número de documento DNI / C.E.)
 -- ---------------------------------------------------------------------
 CREATE TABLE paciente (
-    dni                 CHAR(8) PRIMARY KEY,
+    dni                 VARCHAR(12) PRIMARY KEY,   -- número de documento
+    tipo_documento      ENUM('DNI', 'CE') NOT NULL DEFAULT 'DNI',
+    digito_verificador  VARCHAR(1),                -- solo DNI
     nombres             VARCHAR(100) NOT NULL,
     apellido_paterno    VARCHAR(80) NOT NULL,
     apellido_materno    VARCHAR(80) NOT NULL,
     fecha_nacimiento    DATE NOT NULL,
-    tipo_seguro         ENUM('REGULAR', 'POTESTATIVO', 'AGRARIO', 'INDEPENDIENTE', 'SIS', 'PUBLICO', 'PRIVADO') NOT NULL,
     correo              VARCHAR(150),
     telefono            VARCHAR(20),
     centro_asistencial  VARCHAR(150),
     afiliacion_activa   BOOLEAN NOT NULL DEFAULT TRUE, -- RN-01
     fecha_registro      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT chk_dni_formato CHECK (dni REGEXP '^[0-9]{8}$')
+    CONSTRAINT chk_documento_formato CHECK (
+        (tipo_documento = 'DNI' AND dni REGEXP '^[0-9]{8}$')
+        OR (tipo_documento = 'CE' AND dni REGEXP '^[0-9]{9,12}$'))
 ) ENGINE=InnoDB;
 
 -- ---------------------------------------------------------------------
@@ -60,15 +63,13 @@ CREATE TABLE horario_medico (
     id_horario          BIGINT AUTO_INCREMENT PRIMARY KEY,
     cmp_medico          VARCHAR(10) NOT NULL,
     fecha               DATE NOT NULL,
-    hora_inicio         TIME NOT NULL,
-    hora_fin            TIME NOT NULL,
+    hora_inicio         TIME NOT NULL,   -- solo hora de inicio (la duración no se conoce de antemano)
     estado              ENUM('DISPONIBLE', 'RESERVADO', 'CANCELADO', 'BLOQUEADO') NOT NULL DEFAULT 'DISPONIBLE',
     liberado_por_cancelacion BOOLEAN NOT NULL DEFAULT FALSE, -- HU-12
     version             INT NOT NULL DEFAULT 0,  -- para bloqueo optimista (evita doble reserva)
     fecha_actualizacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_horario_medico
         FOREIGN KEY (cmp_medico) REFERENCES medico(cmp),
-    CONSTRAINT chk_horario_rango CHECK (hora_fin > hora_inicio),
     CONSTRAINT uq_horario_medico_slot UNIQUE (cmp_medico, fecha, hora_inicio)
 ) ENGINE=InnoDB;
 
@@ -82,7 +83,7 @@ CREATE TABLE usuario (
     username        VARCHAR(50) NOT NULL,
     password_hash   VARCHAR(255) NOT NULL,
     rol             ENUM('PACIENTE', 'MEDICO', 'ADMIN') NOT NULL,
-    dni_paciente    CHAR(8),       -- solo cuando rol = PACIENTE
+    dni_paciente    VARCHAR(12),   -- solo cuando rol = PACIENTE
     cmp_medico      VARCHAR(10),   -- solo cuando rol = MEDICO
     activo          TINYINT(1) NOT NULL DEFAULT 1,
     fecha_creacion  TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -96,11 +97,10 @@ CREATE TABLE usuario (
 -- ---------------------------------------------------------------------
 CREATE TABLE cita (
     id_cita               BIGINT AUTO_INCREMENT PRIMARY KEY,
-    dni_paciente          CHAR(8) NOT NULL,
+    dni_paciente          VARCHAR(12) NOT NULL,
     id_horario            BIGINT NOT NULL,
     fecha_registro        TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    fecha_confirmacion    TIMESTAMP NULL,
-    estado                ENUM('PENDIENTE', 'CONFIRMADA', 'CANCELADA', 'ASISTIO', 'NO_ASISTIO', 'PENDIENTE_REPROGRAMACION') NOT NULL DEFAULT 'PENDIENTE',
+    estado                ENUM('PENDIENTE', 'CANCELADA', 'ASISTIO', 'NO_ASISTIO', 'PENDIENTE_REPROGRAMACION') NOT NULL DEFAULT 'PENDIENTE',
     motivo_cancelacion    VARCHAR(255),
     -- HU-11: motivo de la propuesta de reprogramación (EFI). Las opciones
     -- de horario propuestas viven en cita_opcion_reprogramacion, no acá
@@ -138,7 +138,7 @@ CREATE INDEX idx_opcion_cita ON cita_opcion_reprogramacion (id_cita);
 -- ---------------------------------------------------------------------
 CREATE TABLE lista_espera (
     id_lista_espera     BIGINT AUTO_INCREMENT PRIMARY KEY,
-    dni_paciente        CHAR(8) NOT NULL,
+    dni_paciente        VARCHAR(12) NOT NULL,
     id_especialidad     INT NOT NULL,
     fecha_registro      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     fecha_notificacion  TIMESTAMP NULL,
@@ -193,19 +193,16 @@ CREATE TABLE informacion_general (
 
 INSERT INTO informacion_general (titulo, contenido, categoria, orden, activo) VALUES
     ('¿Cómo agendo una cita médica?',
-     'Ingresa a la plataforma, selecciona la especialidad y el establecimiento de tu preferencia, elige un médico y un horario disponible, y confirma el agendamiento. Recibirás una confirmación por correo electrónico.',
+     'Ingresa a la plataforma, selecciona la especialidad, elige un médico y la fecha y hora de inicio disponibles, y agenda tu cita. Recibirás el detalle de tu cita en tu correo electrónico.',
      'AGENDAMIENTO', 1, 1),
-    ('¿Qué pasa si no confirmo mi cita?',
-     'El área administrativa de EsSalud se comunicará contigo por teléfono para confirmar tu cita antes de la fecha de atención — ya no es necesario que la confirmes tú desde la plataforma. Si no logran contactarte y confirmarla, y faltan menos de 24 horas para la cita, esta se cancelará automáticamente y el cupo quedará disponible para otro asegurado. Puedes revisar el estado de tu cita (Pendiente o Confirmada) en "Mis Citas".',
-     'AGENDAMIENTO', 2, 1),
     ('¿Puedo cancelar mi cita?',
-     'Sí, puedes cancelarla tú mismo desde "Mis Citas", siempre que falten más de 24 horas para la atención. Si necesitas un nuevo horario, puedes agendar una cita nueva, o esperar a que el área administrativa te contacte si tu cita actual necesita reprogramarse.',
+     'Sí, puedes cancelarla tú mismo desde "Mis Citas" mientras la fecha de tu cita todavía no haya llegado. Si necesitas otro horario, puedes agendar una cita nueva.',
      'GESTION_CITAS', 1, 1),
     ('¿Puedo ver la agenda de mi médico de cabecera?',
-     'Sí. Si ya tienes un médico de tu preferencia, ingresa a la sección "Agenda de Médico" para consultar los días y horarios que tiene programados durante el mes. Es solo informativo: no reserva ni asigna ningún cupo, pero te sirve para planificar con anticipación cuándo intentar agendar tu próxima cita con él o ella.',
+     'Sí. Si ya tienes un médico de tu preferencia, ingresa a la sección "Agenda Médica" para consultar los días y horarios que tiene programados durante el mes. Es solo informativo: no reserva ni asigna ningún cupo, pero te sirve para planificar con anticipación cuándo intentar agendar tu próxima cita con él o ella.',
      'AGENDAMIENTO', 3, 1),
     ('¿Qué pasa si el centro de salud me propone reprogramar mi cita?',
-     'Si el médico no va a atender en la fecha programada (por ejemplo, por vacaciones), el área administrativa te propondrá una o varias opciones de nuevo horario y te llegará un correo avisándote. Ingresa a EsSalud Mi Consulta y ve a "Mis Citas": ahí vas a ver tu cita marcada como "Reprogramación pendiente", con esas mismas opciones para que elijas la que prefieras y la aceptes, o rechaces todas si ninguna te sirve. Mientras no elijas una opción, tu cita queda pendiente.',
+     'Si el médico no va a atender en la fecha programada (por ejemplo, por vacaciones), el área administrativa te propondrá una o varias opciones de nuevo horario y te llegará un correo avisándote. Ingresa a EsSalud Mi Consulta y ve a "Mis Citas": verás tu cita como "Reprogramación pendiente", con esas opciones para que elijas la que prefieras, o rechaces todas si ninguna te sirve.',
      'GESTION_CITAS', 3, 1),
     ('¿Debo llevar algún requisito a mi cita?',
      'Depende de la especialidad y el tipo de atención. Consulta los requisitos y recomendaciones específicos en el detalle de tu cita antes de asistir.',
@@ -236,7 +233,7 @@ CREATE INDEX idx_horario_medico_cmp
 CREATE INDEX idx_medico_especialidad
     ON medico (id_especialidad, activo);
 
--- Job de "no confirmación 24h antes": localizar citas pendientes por vencer
+-- Búsqueda de citas por estado
 CREATE INDEX idx_cita_estado_registro
     ON cita (estado, fecha_registro);
 
