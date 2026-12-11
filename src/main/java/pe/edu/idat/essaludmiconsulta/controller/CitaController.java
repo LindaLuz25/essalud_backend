@@ -8,6 +8,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.idat.essaludmiconsulta.dto.CitaResponse;
+import pe.edu.idat.essaludmiconsulta.dto.OpcionesReprogramacionResponse;
 import pe.edu.idat.essaludmiconsulta.security.UserPrincipal;
 import pe.edu.idat.essaludmiconsulta.service.CitaService;
 
@@ -89,6 +90,22 @@ public class CitaController {
                                                                 @RequestParam List<Long> idsHorarios,
                                                                 @RequestParam String motivo) {
         return ResponseEntity.ok(citaService.proponerReprogramacion(idCita, idsHorarios, motivo));
+    }
+
+    // EFI: ventana (mes siguiente sin su primer día hábil) y cupos libres
+    // del mismo médico para proponer una reprogramación.
+    @GetMapping("/{idCita}/opciones-reprogramacion")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<OpcionesReprogramacionResponse> opcionesReprogramacion(@PathVariable Long idCita) {
+        return ResponseEntity.ok(citaService.obtenerOpcionesReprogramacion(idCita));
+    }
+
+    // EFI: el área administrativa cancela una cita asignada a un asegurado.
+    @PatchMapping("/{idCita}/cancelar-admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<CitaResponse> cancelarPorAdmin(@PathVariable Long idCita,
+                                                         @RequestParam(required = false) String motivo) {
+        return ResponseEntity.ok(citaService.cancelarCitaPorAdmin(idCita, motivo));
     }
 
     // HU-11: el paciente acepta UNA de las opciones propuestas por EFI.

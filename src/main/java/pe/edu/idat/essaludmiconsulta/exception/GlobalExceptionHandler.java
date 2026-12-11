@@ -45,6 +45,18 @@ public class GlobalExceptionHandler {
         return construirRespuesta(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
+    // Respaldo de la restricción única del correo en la BD (por si dos
+    // registros con el mismo correo llegan al mismo tiempo).
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> manejarDatoDuplicado(
+            org.springframework.dao.DataIntegrityViolationException ex) {
+        String detalle = String.valueOf(ex.getMostSpecificCause().getMessage());
+        String mensaje = detalle.contains("uq_paciente_correo")
+                ? "Ese correo electrónico ya está registrado en otra cuenta."
+                : "La operación no se pudo completar porque los datos entran en conflicto con registros existentes.";
+        return construirRespuesta(HttpStatus.CONFLICT, mensaje);
+    }
+
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> manejarValidacion(MethodArgumentNotValidException ex) {
         String detalle = ex.getBindingResult().getFieldErrors().stream()

@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import pe.edu.idat.essaludmiconsulta.dto.CitaResponse;
 import pe.edu.idat.essaludmiconsulta.dto.HorarioResponse;
+import pe.edu.idat.essaludmiconsulta.dto.OpcionesReprogramacionResponse;
 import pe.edu.idat.essaludmiconsulta.exception.AfiliacionInactivaException;
 import pe.edu.idat.essaludmiconsulta.exception.CupoNoDisponibleException;
 import pe.edu.idat.essaludmiconsulta.exception.PoliticaCancelacionException;
@@ -21,6 +22,7 @@ import pe.edu.idat.essaludmiconsulta.repository.PacienteRepository;
 import pe.edu.idat.essaludmiconsulta.service.CitaService;
 import pe.edu.idat.essaludmiconsulta.service.ListaEsperaService;
 import pe.edu.idat.essaludmiconsulta.service.NotificacionService;
+import pe.edu.idat.essaludmiconsulta.service.ReglasAgenda;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -57,6 +59,10 @@ public class CitaServiceImpl implements CitaService {
 
         if (horario.getEstado() != EstadoHorario.DISPONIBLE) {
             throw new CupoNoDisponibleException("El cupo ya no está disponible.");
+        }
+
+        if (!ReglasAgenda.esFuturo(horario)) {
+            throw new CupoNoDisponibleException("Ese horario ya pasó; elige otro.");
         }
 
         Paciente paciente = pacienteRepository.findById(dniPaciente)
@@ -146,6 +152,9 @@ public class CitaServiceImpl implements CitaService {
         if (nuevoHorario.getEstado() != EstadoHorario.DISPONIBLE) {
             throw new CupoNoDisponibleException("El nuevo cupo ya no está disponible.");
         }
+        if (!ReglasAgenda.esFuturo(nuevoHorario)) {
+            throw new CupoNoDisponibleException("El nuevo horario ya pasó; elige otro.");
+        }
 
         nuevoHorario.setEstado(EstadoHorario.RESERVADO);
         nuevoHorario.setLiberadoPorCancelacion(false);
@@ -205,6 +214,20 @@ public class CitaServiceImpl implements CitaService {
                                 + " ya no está disponible.");
             }
 
+            if (!ReglasAgenda.esFuturo(horario)) {
+                throw new CupoNoDisponibleException(
+                        "El horario propuesto para el " + horario.getFecha() + " ya pasó.");
+            }
+
+            // Las reprogramaciones se ofrecen en el mes siguiente al de la
+            // cita, sin su primer día hábil.
+            if (!ReglasAgenda.dentroDeVentanaReprogramacion(cita.getHorario().getFecha(), horario.getFecha())) {
+                throw new CupoNoDisponibleException(
+                        "Las opciones de reprogramación deben estar entre el "
+                                + ReglasAgenda.inicioVentanaReprogramacion(cita.getHorario().getFecha())
+                                + " y el " + ReglasAgenda.finVentanaReprogramacion(cita.getHorario().getFecha()) + ".");
+            }
+
             horario.setEstado(EstadoHorario.RESERVADO);
             horario.setLiberadoPorCancelacion(false);
             horarioMedicoRepository.save(horario);
@@ -246,6 +269,10 @@ public class CitaServiceImpl implements CitaService {
 
         Long idHorarioAnterior = cita.getHorario().getIdHorario();
         HorarioMedico horarioNuevo = opcionElegida.getHorario();
+
+        if (!ReglasAgenda.esFuturo(horarioNuevo)) {
+            throw new CupoNoDisponibleException("Esa opción ya pasó; elige otra o rechaza la propuesta.");
+        }
 
         // Las opciones no elegidas quedan RESERVADO por nada: se liberan
         // igual que un cupo cancelado (mismo aviso FIFO a lista de espera).
@@ -304,6 +331,69 @@ public class CitaServiceImpl implements CitaService {
         // FIFO a la lista de espera.
         idsPropuestos.forEach(this::liberarYAvisarDisponibilidad);
         liberarYAvisarDisponibilidad(idHorarioOriginal);
+
+        return toResponse(guardada);
+    }
+
+    // -----------------------------------------------------------------
+    // EFI: VENTANA Y CUPOS PARA PROPONER UNA REPROGRAMACIÓN
+    // Mes siguiente al de la cita, sin su primer día hábil; solo cupos
+    // libres y futuros del mismo médico.
+    // -----------------------------------------------------------------
+    @Override
+    @Transactional(readOnly = true)
+    public OpcionesReprogramacionResponse obtenerOpcionesReprogramacion(Long idCita) {
+        Cita cita = obtenerCitaOLanzar(idCita);
+        LocalDate fechaCita = cita.getHorario().getFecha();
+        LocalDate desde = ReglasAgenda.inicioVentanaReprogramacion(fechaCita);
+        LocalDate hasta = ReglasAgenda.finVentanaReprogramacion(fechaCita);
+
+        List<HorarioResponse> horarios = horarioMedicoRepository
+                .buscarPorMedicoYRangoFechas(cita.getHorario().getMedico().getCmp(), desde, hasta).stream()
+                .filter(h -> h.getEstado() == EstadoHorario.DISPONIBLE)
+                .filter(ReglasAgenda::esFuturo)
+                .map(this::toHorarioResponse)
+                .toList();
+
+        return new OpcionesReprogramacionResponse(desde, hasta, horarios);
+    }
+
+    // -----------------------------------------------------------------
+    // EFI: CANCELAR UNA CITA ASIGNADA A UN ASEGURADO
+    // La cita queda CANCELADA (con motivo y aviso por correo) y el cupo
+    // también queda CANCELADO: si el área administrativa lo cancela es
+    // porque ese horario ya no se va a atender, así que no se vuelve a
+    // ofrecer. Si había opciones de reprogramación, esas sí se liberan.
+    // -----------------------------------------------------------------
+    @Override
+    @Transactional
+    public CitaResponse cancelarCitaPorAdmin(Long idCita, String motivo) {
+        Cita cita = obtenerCitaOLanzar(idCita);
+
+        if (cita.getEstado() != EstadoCita.PENDIENTE && cita.getEstado() != EstadoCita.PENDIENTE_REPROGRAMACION) {
+            throw new CupoNoDisponibleException("Solo se pueden cancelar citas por atender.");
+        }
+        validarQueNoHaOcurrido(cita.getHorario());
+
+        List<Long> idsOpciones = cita.getOpcionesReprogramacion().stream()
+                .map(o -> o.getHorario().getIdHorario())
+                .toList();
+
+        cita.setEstado(EstadoCita.CANCELADA);
+        cita.getOpcionesReprogramacion().clear();
+        cita.setMotivoCancelacion("Cancelada por el área administrativa"
+                + (motivo != null && !motivo.isBlank() ? ": " + motivo.trim() : ""));
+        Cita guardada = citaRepository.save(cita);
+
+        HorarioMedico horario = horarioMedicoRepository.buscarPorIdConBloqueo(guardada.getHorario().getIdHorario())
+                .orElseThrow(() -> new CupoNoDisponibleException("El horario no existe."));
+        horario.setEstado(EstadoHorario.CANCELADO);
+        horario.setLiberadoPorCancelacion(false);
+        horarioMedicoRepository.save(horario);
+
+        notificacionService.notificarCambioDeCita(guardada);
+
+        idsOpciones.forEach(this::liberarYAvisarDisponibilidad);
 
         return toResponse(guardada);
     }

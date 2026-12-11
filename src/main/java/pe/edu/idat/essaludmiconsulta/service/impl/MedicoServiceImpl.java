@@ -9,6 +9,7 @@ import pe.edu.idat.essaludmiconsulta.model.enums.EstadoHorario;
 import pe.edu.idat.essaludmiconsulta.repository.HorarioMedicoRepository;
 import pe.edu.idat.essaludmiconsulta.repository.MedicoRepository;
 import pe.edu.idat.essaludmiconsulta.service.MedicoService;
+import pe.edu.idat.essaludmiconsulta.service.ReglasAgenda;
 
 import java.time.LocalDate;
 import java.util.Comparator;
@@ -39,6 +40,7 @@ public class MedicoServiceImpl implements MedicoService {
         List<BloqueAtencionResponse> bloques = horarioMedicoRepository
                 .buscarDesdeFechaPorMedico(medico.getCmp(), desde).stream()
                 .filter(h -> h.getEstado() != EstadoHorario.CANCELADO && h.getEstado() != EstadoHorario.BLOQUEADO)
+                .filter(ReglasAgenda::esFuturo)
                 .map(h -> new BloqueAtencionResponse(
                         h.getFecha().getDayOfWeek(), h.getHoraInicio()))
                 .distinct()

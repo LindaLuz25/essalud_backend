@@ -6,6 +6,11 @@ import pe.edu.idat.essaludmiconsulta.model.Paciente;
 
 @Repository
 public interface PacienteRepository extends JpaRepository<Paciente, String> {
-    // El ID es el DNI (String de 8 dígitos)
+    // El ID es el número de documento (DNI o C.E.)
+
+    // El correo es único: no puede repetirse entre cuentas.
+    boolean existsByCorreoIgnoreCase(String correo);
+
+    boolean existsByCorreoIgnoreCaseAndDniNot(String correo, String dni);
 }
 

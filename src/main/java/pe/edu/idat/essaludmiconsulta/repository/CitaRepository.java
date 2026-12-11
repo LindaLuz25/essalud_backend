@@ -18,6 +18,9 @@ public interface CitaRepository extends JpaRepository<Cita, Long> {
 
     Optional<Cita> findByHorario_IdHorarioAndEstadoIn(Long idHorario, List<EstadoCita> estados);
 
+    // true si alguna cita (en cualquier estado) usa o usó este cupo
+    boolean existsByHorario_IdHorario(Long idHorario);
+
     // HU-11: base para la pantalla de EFI — el administrativo busca las
     // citas por atender de un médico en un rango de fechas,
     // para decidir cuáles hay que reprogramar (ej. el médico avisó que no

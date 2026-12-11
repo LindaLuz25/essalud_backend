@@ -78,7 +78,7 @@ public class NotificacionServiceImpl implements NotificacionService {
         String cuerpo = "Hola " + cita.getPaciente().getNombres() + ",\n\n"
                 + (cancelada
                     ? "Tu cita médica fue cancelada:\n\n"
-                    : "Tu cita médica fue reprogramada. Estos son los nuevos datos:\n\n")
+                    : "Aceptaste la propuesta de reprogramación. Estos son los datos de tu nueva cita:\n\n")
                 + detalleHorario(cita.getHorario())
                 + (cancelada && cita.getMotivoCancelacion() != null
                     ? "Motivo: " + cita.getMotivoCancelacion() + "\n" : "")
@@ -98,16 +98,16 @@ public class NotificacionServiceImpl implements NotificacionService {
             HorarioMedico h = opcion.getHorario();
             opciones.append("  ").append(i++).append(") ")
                     .append(fecha(h)).append(", ").append(hora(h))
-                    .append(" — ").append(nombreMedico(h.getMedico())).append("\n");
+                    .append(" — Médico: ").append(nombreMedico(h.getMedico())).append("\n");
         }
 
         String asunto = "EsSalud Mi Consulta: propuesta de reprogramación de tu cita médica";
         String cuerpo = "Hola " + cita.getPaciente().getNombres() + ",\n\n"
-                + "Tu cita médica de " + cita.getHorario().getMedico().getEspecialidad().getNombre()
-                + " del " + fecha(cita.getHorario()) + ", " + hora(cita.getHorario())
-                + " tiene que reprogramarse.\n"
+                + "Tu cita médica tiene que reprogramarse.\n\n"
+                + "Cita actual:\n"
+                + detalleHorario(cita.getHorario())
                 + "Motivo: " + (cita.getMotivoReprogramacion() != null ? cita.getMotivoReprogramacion() : "No especificado") + "\n\n"
-                + "Opciones disponibles para tu nueva cita:\n" + opciones
+                + "Opciones disponibles para tu nueva cita (fecha, hora de inicio y médico):\n" + opciones
                 + "\nIngresa a EsSalud Mi Consulta y ve a la sección \"Mis Citas\" (pestaña Pendientes): "
                 + "verás esta cita como \"Reprogramación pendiente\" con estas opciones. "
                 + "Elige la que más te convenga y presiona \"Aceptar esta opción\", "

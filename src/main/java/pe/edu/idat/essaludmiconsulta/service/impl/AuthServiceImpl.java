@@ -60,6 +60,12 @@ public class AuthServiceImpl implements AuthService {
             throw new CupoNoDisponibleException("Ya existe un usuario con ese número de documento.");
         }
 
+        // El correo es único: no puede usarse en más de una cuenta.
+        String correo = request.correo().trim().toLowerCase();
+        if (pacienteRepository.existsByCorreoIgnoreCase(correo)) {
+            throw new CupoNoDisponibleException("Ya existe una cuenta registrada con ese correo electrónico.");
+        }
+
         boolean esDni = request.tipoDocumento() == TipoDocumento.DNI;
 
         Paciente paciente = Paciente.builder()
@@ -70,7 +76,7 @@ public class AuthServiceImpl implements AuthService {
                 .apellidoPaterno(request.apellidoPaterno())
                 .apellidoMaterno(request.apellidoMaterno())
                 .fechaNacimiento(request.fechaNacimiento())
-                .correo(request.correo())
+                .correo(correo)
                 .telefono(request.telefono())
                 .build();
         pacienteRepository.save(paciente);

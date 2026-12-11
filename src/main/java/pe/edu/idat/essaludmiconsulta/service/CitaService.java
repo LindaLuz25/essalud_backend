@@ -1,6 +1,7 @@
 package pe.edu.idat.essaludmiconsulta.service;
 
 import pe.edu.idat.essaludmiconsulta.dto.CitaResponse;
+import pe.edu.idat.essaludmiconsulta.dto.OpcionesReprogramacionResponse;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -85,4 +86,17 @@ public interface CitaService {
     void liberarYReasignarCupo(Long idHorario);
 
     List<CitaResponse> listarCitasPorPaciente(String dni);
+
+    /**
+     * EFI: ventana permitida para reprogramar la cita (mes siguiente al de
+     * la cita, sin su primer día hábil) y los cupos libres del mismo médico
+     * en esa ventana.
+     */
+    OpcionesReprogramacionResponse obtenerOpcionesReprogramacion(Long idCita);
+
+    /**
+     * EFI: cancela una cita por atender. El cupo queda CANCELADO (no se
+     * vuelve a ofrecer) y se avisa al asegurado por correo.
+     */
+    CitaResponse cancelarCitaPorAdmin(Long idCita, String motivo);
 }

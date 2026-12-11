@@ -36,6 +36,7 @@ CREATE TABLE paciente (
     centro_asistencial  VARCHAR(150),
     afiliacion_activa   BOOLEAN NOT NULL DEFAULT TRUE, -- RN-01
     fecha_registro      TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_paciente_correo UNIQUE (correo),
     CONSTRAINT chk_documento_formato CHECK (
         (tipo_documento = 'DNI' AND dni REGEXP '^[0-9]{8}$')
         OR (tipo_documento = 'CE' AND dni REGEXP '^[0-9]{9,12}$'))

@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import pe.edu.idat.essaludmiconsulta.dto.AgendaMedicoResponse;
 import pe.edu.idat.essaludmiconsulta.dto.CrearHorarioRequest;
+import pe.edu.idat.essaludmiconsulta.dto.HorarioAdminResponse;
 import pe.edu.idat.essaludmiconsulta.dto.HorarioResponse;
 import pe.edu.idat.essaludmiconsulta.service.HorarioService;
 
@@ -43,6 +44,32 @@ public class HorarioController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<HorarioResponse> crear(@Valid @RequestBody CrearHorarioRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(horarioService.crearHorario(request));
+    }
+
+    // EFI "Gestionar cupos": cupos futuros de un médico (todos los estados).
+    @GetMapping("/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<List<HorarioAdminResponse>> listarParaAdmin(
+            @RequestParam String cmpMedico,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate hasta) {
+        return ResponseEntity.ok(horarioService.listarParaAdmin(cmpMedico, desde, hasta));
+    }
+
+    // EFI: elimina un cupo libre (sin asegurado y sin historial).
+    @DeleteMapping("/{idHorario}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> eliminar(@PathVariable Long idHorario) {
+        horarioService.eliminarHorario(idHorario);
+        return ResponseEntity.noContent().build();
+    }
+
+    // EFI: cancela un cupo libre que no se puede eliminar por tener historial.
+    @PatchMapping("/{idHorario}/cancelar")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> cancelar(@PathVariable Long idHorario) {
+        horarioService.cancelarHorario(idHorario);
+        return ResponseEntity.noContent().build();
     }
 
     // HU-13: agenda institucional vigente de un médico específico durante

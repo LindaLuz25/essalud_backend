@@ -32,7 +32,7 @@ public class PacienteServiceImpl implements PacienteService {
         Paciente paciente = obtenerPacienteOLanzar(dni);
 
         String correoAnterior = paciente.getCorreo();
-        String correoNuevo = request.correo().trim();
+        String correoNuevo = request.correo().trim().toLowerCase();
         String telefonoNuevo = request.telefono() == null || request.telefono().isBlank()
                 ? null : request.telefono().trim();
 
@@ -42,6 +42,11 @@ public class PacienteServiceImpl implements PacienteService {
         // Si no cambió nada, no se guarda ni se envía ningún correo.
         if (!cambioCorreo && !cambioTelefono) {
             return toResponse(paciente);
+        }
+
+        // El correo es único: no puede pertenecer a otra cuenta.
+        if (cambioCorreo && pacienteRepository.existsByCorreoIgnoreCaseAndDniNot(correoNuevo, dni)) {
+            throw new CupoNoDisponibleException("Ese correo electrónico ya está registrado en otra cuenta.");
         }
 
         // 1) Si cambia el correo, primero se avisa a la cuenta ANTERIOR que

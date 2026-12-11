@@ -45,7 +45,8 @@ public class Paciente {
     @Column(name = "fecha_nacimiento", nullable = false)
     private LocalDate fechaNacimiento;
 
-    @Column(name = "correo", length = 150)
+    // Único: un correo no puede usarse en más de una cuenta.
+    @Column(name = "correo", length = 150, unique = true)
     private String correo;
 
     @Column(name = "telefono", length = 20)

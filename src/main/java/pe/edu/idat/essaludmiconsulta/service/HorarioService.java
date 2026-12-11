@@ -2,6 +2,7 @@ package pe.edu.idat.essaludmiconsulta.service;
 
 import pe.edu.idat.essaludmiconsulta.dto.AgendaMedicoResponse;
 import pe.edu.idat.essaludmiconsulta.dto.CrearHorarioRequest;
+import pe.edu.idat.essaludmiconsulta.dto.HorarioAdminResponse;
 import pe.edu.idat.essaludmiconsulta.dto.HorarioResponse;
 
 import java.time.LocalDate;
@@ -32,4 +33,13 @@ public interface HorarioService {
      * cupo. Lanza IllegalArgumentException si el médico no existe.
      */
     List<AgendaMedicoResponse> consultarAgendaMensual(String cmpMedico, int anio, int mes);
+
+    /** EFI: cupos futuros de un médico en un rango de fechas, en cualquier estado. */
+    List<HorarioAdminResponse> listarParaAdmin(String cmpMedico, LocalDate desde, LocalDate hasta);
+
+    /** EFI: borra de la BD un cupo libre que nunca fue usado. */
+    void eliminarHorario(Long idHorario);
+
+    /** EFI: cancela un cupo libre que no se puede borrar porque tiene historial. */
+    void cancelarHorario(Long idHorario);
 }
