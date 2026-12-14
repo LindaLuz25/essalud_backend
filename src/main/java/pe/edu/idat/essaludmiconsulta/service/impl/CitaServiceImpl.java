@@ -337,8 +337,9 @@ public class CitaServiceImpl implements CitaService {
 
     // -----------------------------------------------------------------
     // EFI: VENTANA Y CUPOS PARA PROPONER UNA REPROGRAMACIÓN
-    // Mes siguiente al de la cita, sin su primer día hábil; solo cupos
-    // libres y futuros del mismo médico.
+    // Mes siguiente al de la cita, sin su primer día hábil; cupos libres y
+    // futuros de TODOS los médicos activos de la misma especialidad (no
+    // solo del médico de la cita), ordenados por fecha y hora.
     // -----------------------------------------------------------------
     @Override
     @Transactional(readOnly = true)
@@ -348,9 +349,14 @@ public class CitaServiceImpl implements CitaService {
         LocalDate desde = ReglasAgenda.inicioVentanaReprogramacion(fechaCita);
         LocalDate hasta = ReglasAgenda.finVentanaReprogramacion(fechaCita);
 
+        Integer idEspecialidad = cita.getHorario().getMedico().getEspecialidad().getIdEspecialidad();
+
+        // buscarDisponiblesPorEspecialidad ya trae solo cupos DISPONIBLES
+        // desde "desde", ordenados por fecha y hora.
         List<HorarioResponse> horarios = horarioMedicoRepository
-                .buscarPorMedicoYRangoFechas(cita.getHorario().getMedico().getCmp(), desde, hasta).stream()
-                .filter(h -> h.getEstado() == EstadoHorario.DISPONIBLE)
+                .buscarDisponiblesPorEspecialidad(idEspecialidad, desde).stream()
+                .filter(h -> !h.getFecha().isAfter(hasta))
+                .filter(h -> Boolean.TRUE.equals(h.getMedico().getActivo()))
                 .filter(ReglasAgenda::esFuturo)
                 .map(this::toHorarioResponse)
                 .toList();

@@ -89,7 +89,8 @@ public interface CitaService {
 
     /**
      * EFI: ventana permitida para reprogramar la cita (mes siguiente al de
-     * la cita, sin su primer día hábil) y los cupos libres del mismo médico
+     * la cita, sin su primer día hábil) y los cupos libres de todos los
+     * médicos de la misma especialidad
      * en esa ventana.
      */
     OpcionesReprogramacionResponse obtenerOpcionesReprogramacion(Long idCita);
